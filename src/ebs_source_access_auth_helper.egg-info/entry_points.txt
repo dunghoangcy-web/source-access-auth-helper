@@ -1,0 +1,2 @@
+[console_scripts]
+ebs-auth-helper = ebs_auth_helper.main:run

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ebs-source-access-auth-helper"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["playwright>=1.57,<2"]
+
+[project.scripts]
+ebs-auth-helper = "ebs_auth_helper.main:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
