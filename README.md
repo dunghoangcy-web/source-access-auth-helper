@@ -4,6 +4,36 @@
 
 Helper không nhận mật khẩu, không giải CAPTCHA và không kết nối trực tiếp OpenBao.
 
+## Giải cứu session TikTok (`ebs-auth://tiktok-rescue/session`)
+
+Nhánh riêng, độc lập với luồng Facebook ở trên — dùng khi TikTok Adapter phát hiện
+captcha/verify giữa lúc crawl và tự đánh dấu session dùng chung là `blocked`
+(xem `sc-adapter-service`, `EBS_ENABLE_SESSION_RESCUE`). TikTok chỉ có một session
+dùng chung (không phải nhiều tài khoản như Facebook) nên nhánh này gọi thẳng
+sc-adapter-service + OpenBao, **không** qua Collector Orchestrator:
+
+1. Helper gọi `POST {adapter}/internal/v1/tiktok/session-state/export` để lấy
+   `wrapped_token` (dữ liệu session thật không đi qua response này).
+2. Helper tự unwrap trực tiếp từ OpenBao (`POST {openbao}/v1/sys/wrapping/unwrap`,
+   header `X-Vault-Token: <wrapped_token>`) — token dùng một lần, tự hết hạn.
+3. Mở Chromium có giao diện, nạp sẵn session đó, người vận hành tự vượt captcha
+   (helper không tự giải, không đọc mật khẩu).
+4. Khi trang không còn dấu hiệu captcha/verify, helper lưu `storage_state` mới và
+   `POST {adapter}/internal/v1/tiktok/session-state/import` để đẩy phiên đã sạch lên
+   lại — trạng thái `blocked` tự động được gỡ.
+
+Chạy thử ở local:
+
+```powershell
+python -m pip install -e .
+playwright install chromium
+ebs-auth-helper "ebs-auth://tiktok-rescue/session" --tiktok-adapter-url http://127.0.0.1:8080/tiktok --openbao-url http://127.0.0.1:8200
+```
+
+Base URL đọc từ `EBS_TIKTOK_ADAPTER_URL` (mặc định `http://127.0.0.1:8080/tiktok`) và
+`EBS_OPENBAO_URL` (mặc định `http://127.0.0.1:8200`) nếu không truyền qua tham số dòng
+lệnh — cùng quy ước với `EBS_ORCHESTRATOR_URL` của luồng Facebook.
+
 ## Cài đặt từ Portal
 
 1. Mở `http://localhost:5173/tai-khoan-truy-cap`.

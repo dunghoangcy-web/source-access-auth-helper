@@ -2,6 +2,7 @@ README.md
 pyproject.toml
 src/ebs_auth_helper/__init__.py
 src/ebs_auth_helper/main.py
+src/ebs_auth_helper/tiktok_rescue.py
 src/ebs_source_access_auth_helper.egg-info/PKG-INFO
 src/ebs_source_access_auth_helper.egg-info/SOURCES.txt
 src/ebs_source_access_auth_helper.egg-info/dependency_links.txt
