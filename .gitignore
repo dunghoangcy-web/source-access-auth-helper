@@ -6,3 +6,5 @@ dist/
 __pycache__/
 *.py[cod]
 
+
+ebs_source_access_auth_helper.egg-info/

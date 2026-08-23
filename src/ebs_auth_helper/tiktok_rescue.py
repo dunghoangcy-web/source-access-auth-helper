@@ -87,7 +87,10 @@ async def rescue_tiktok_session(
             context = await browser.new_context(storage_state=state, locale="vi-VN")
             page = await context.new_page()
             await page.goto(TIKTOK_RESCUE_URL, wait_until="domcontentloaded")
-            progress("Hãy tự vượt captcha/xác minh trong cửa sổ Chromium vừa mở.")
+            progress(
+                "Hãy tự vượt captcha/xác minh trong cửa sổ Chromium vừa mở. "
+                "Đừng đóng cửa sổ — hệ thống sẽ tự đóng khi thấy dòng \"Hoàn tất\"."
+            )
             deadline = asyncio.get_running_loop().time() + timeout_seconds
             while asyncio.get_running_loop().time() < deadline:
                 html = await page.content()
@@ -116,7 +119,17 @@ async def rescue_tiktok_session(
                 return
             raise TimeoutError("Không phát hiện captcha đã được giải trước timeout")
     finally:
+        # Cùng lý do với main.py::authenticate() — nếu người vận hành tự đóng cửa sổ
+        # Chromium trước khi vòng lặp phát hiện xong captcha, context/browser đã đóng
+        # rồi thì gọi close() lần nữa sẽ ném lỗi mới và đè mất lỗi/kết quả gốc đang
+        # propagate lên trên.
         if context is not None:
-            await context.close()
+            try:
+                await context.close()
+            except Exception:
+                pass
         if browser is not None:
-            await browser.close()
+            try:
+                await browser.close()
+            except Exception:
+                pass

@@ -91,10 +91,16 @@ async def authenticate(
             page = await context.new_page()
             if provider == "TIKTOK":
                 await page.goto("https://www.tiktok.com/login", wait_until="domcontentloaded")
-                progress("Hãy đăng nhập TikTok trong cửa sổ Chromium. Helper không đọc mật khẩu của bạn.")
+                progress(
+                    "Hãy đăng nhập TikTok trong cửa sổ Chromium. Helper không đọc mật khẩu của bạn. "
+                    "Đừng đóng cửa sổ — hệ thống sẽ tự đóng khi thấy dòng \"Hoàn tất\"."
+                )
             else:
                 await page.goto("https://www.facebook.com/login", wait_until="domcontentloaded")
-                progress("Hãy đăng nhập Facebook trong cửa sổ Chromium. Helper không đọc mật khẩu của bạn.")
+                progress(
+                    "Hãy đăng nhập Facebook trong cửa sổ Chromium. Helper không đọc mật khẩu của bạn. "
+                    "Đừng đóng cửa sổ — hệ thống sẽ tự đóng khi thấy dòng \"Hoàn tất\"."
+                )
             deadline = asyncio.get_running_loop().time() + timeout_seconds
             tiktok_sessionid_seen_at: float | None = None
             while asyncio.get_running_loop().time() < deadline:
@@ -147,10 +153,21 @@ async def authenticate(
             pass
         raise
     finally:
+        # Người vận hành có thể tự đóng cửa sổ Chromium (vd. tưởng đã xong ngay sau khi
+        # đăng nhập) trước khi vòng lặp trên phát hiện cookie — context/browser lúc đó
+        # đã đóng, gọi close() lần nữa sẽ ném lỗi mới và đè mất lỗi/kết quả gốc đang
+        # propagate qua khối except ở trên. Đây chỉ là dọn dẹp, không phải nghiệp vụ,
+        # nên nuốt lỗi "đã đóng rồi" thay vì để nó thế chỗ nguyên nhân thật.
         if context is not None:
-            await context.close()
+            try:
+                await context.close()
+            except Exception:
+                pass
         if browser is not None:
-            await browser.close()
+            try:
+                await browser.close()
+            except Exception:
+                pass
 
 
 def _post_json(url: str, body: dict[str, Any]) -> None:
@@ -184,6 +201,22 @@ def _upload(url: str, token: str, artifact: bytearray | bytes) -> None:
         if isinstance(artifact, bytearray):
             for index in range(len(artifact)):
                 artifact[index] = 0
+
+
+def _friendly_error_message(failure: BaseException) -> str:
+    """Playwright báo 'closed' bằng thông điệp kỹ thuật khó hiểu (vd. 'BrowserContext.close:
+    Target page, context or browser has been closed') khi người vận hành tự đóng cửa sổ
+    Chromium trước khi Helper kịp xác nhận đăng nhập xong — dịch sang hướng dẫn hành động
+    rõ ràng thay vì hiện nguyên văn lỗi nội bộ."""
+    text = str(failure)
+    lowered = text.lower()
+    if "closed" in lowered and ("browser" in lowered or "target page" in lowered or "context" in lowered):
+        return (
+            "Cửa sổ Chromium đã bị đóng trước khi đăng nhập được xác nhận hoàn tất. "
+            "Vui lòng mở lại link xác thực từ Portal và không đóng cửa sổ cho tới khi "
+            "thấy dòng \"Hoàn tất\"."
+        )
+    return text
 
 
 def run_window(
@@ -245,7 +278,7 @@ def run_window(
                 else:
                     asyncio.run(authenticate(deep_link, orchestrator_url, timeout_seconds, update))
             except Exception as failure:
-                error_msg = str(failure)
+                error_msg = _friendly_error_message(failure)
                 root.after(0, status.set, f"Không thể hoàn tất: {error_msg}")
                 root.after(0, lambda msg=error_msg: messagebox.showerror("EBS Auth Helper", msg))
             finally:
@@ -263,7 +296,7 @@ def run() -> None:
     parser.add_argument("--install", action="store_true")
     parser.add_argument(
         "--orchestrator-url",
-        default=os.environ.get("EBS_ORCHESTRATOR_URL", "http://127.0.0.1:8090"),
+        default=os.environ.get("EBS_ORCHESTRATOR_URL", "http://127.0.0.1:8070"),
     )
     parser.add_argument(
         "--tiktok-adapter-url",
